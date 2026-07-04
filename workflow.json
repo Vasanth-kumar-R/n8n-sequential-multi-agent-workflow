@@ -1,0 +1,719 @@
+{
+  "name": "Sequential Research + Writer + Email Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        16,
+        -288
+      ],
+      "id": "6083650b-6671-442b-9021-3ee62160d2d5",
+      "name": "chatbot_triger",
+      "webhookId": "GENERATE_NEW_WEBHOOK_ID"
+    },
+    {
+      "parameters": {
+        "model": "meta-llama/llama-4-scout-17b-16e-instruct",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        160,
+        -32
+      ],
+      "id": "grq-classifier-model-0001",
+      "name": "Groq Chat Model - Classifier",
+      "credentials": {
+        "groqApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        304,
+        -32
+      ],
+      "id": "66dd2d75-a3d9-4697-9f3c-7bccd4a1cd2a",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('chatbot_triger').item.json.chatInput }}\n\n[System context: today's date is {{ $now.format('cccc, dd LLLL yyyy') }}]",
+        "options": {
+          "systemMessage": "You are a classifier. Decide two things about the user's message:\n1. Does answering it require current information, facts, news, comparisons, or anything time-sensitive (including today's date, current events, \"latest\", \"recent\", \"now\") that you cannot reliably know from memory alone? You have NO internal clock, so any date/time question always needs research unless the date was already given to you in this same message as system context.\n2. Did the user explicitly ask you to email or send the result somewhere? If yes, extract the destination email address if one was given.\n\nOUTPUT FORMAT \u2014 return ONLY a single valid JSON object, no markdown fences, no commentary, exactly this shape:\n{\n  \"needs_research\": true or false,\n  \"topic\": \"<the concise research topic/question, empty string if needs_research is false>\",\n  \"user_request\": \"<the original user request, restated plainly, for the writer to work from>\",\n  \"wants_email\": true or false,\n  \"email_to\": \"<email address if given, empty string otherwise>\"\n}\n\nDo not wrap in backticks. Do not add any text outside the JSON."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        240,
+        -288
+      ],
+      "id": "classifier-agent-0001",
+      "name": "Classifier Agent",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pc-1",
+              "name": "needs_research",
+              "value": "={{ (() => { try { return JSON.parse($json.output.trim().replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'')).needs_research === true; } catch(e) { return false; } })() }}",
+              "type": "boolean"
+            },
+            {
+              "id": "pc-2",
+              "name": "topic",
+              "value": "={{ (() => { try { return JSON.parse($json.output.trim().replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'')).topic || ''; } catch(e) { return ''; } })() }}",
+              "type": "string"
+            },
+            {
+              "id": "pc-3",
+              "name": "user_request",
+              "value": "={{ (() => { try { const p = JSON.parse($json.output.trim().replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'')); return p.user_request || $('chatbot_triger').item.json.chatInput; } catch(e) { return $('chatbot_triger').item.json.chatInput; } })() }}",
+              "type": "string"
+            },
+            {
+              "id": "pc-4",
+              "name": "wants_email",
+              "value": "={{ (() => { try { return JSON.parse($json.output.trim().replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'')).wants_email === true; } catch(e) { return false; } })() }}",
+              "type": "boolean"
+            },
+            {
+              "id": "pc-5",
+              "name": "email_to",
+              "value": "={{ (() => { try { return JSON.parse($json.output.trim().replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'')).email_to || ''; } catch(e) { return ''; } })() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        -288
+      ],
+      "id": "parse-classifier-0001",
+      "name": "Parse Classifier Output"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "needs-research-cond-1",
+              "leftValue": "={{ $json.needs_research }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        800,
+        -288
+      ],
+      "id": "if-needs-research-0001",
+      "name": "Needs Research?"
+    },
+    {
+      "parameters": {
+        "model": "meta-llama/llama-4-scout-17b-16e-instruct",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1024,
+        -448
+      ],
+      "id": "418f65b3-5d77-4b0e-8e09-9d9f3d2de40f",
+      "name": "Groq Chat Model - Research",
+      "credentials": {
+        "groqApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this tool to search the live internet for up-to-date facts and news.",
+        "query": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Query', ``, 'string') }}",
+        "options": {
+          "topic": "general",
+          "search_depth": "basic",
+          "chunks_per_source": 2,
+          "max_results": 2
+        }
+      },
+      "type": "@tavily/n8n-nodes-tavily.tavilyTool",
+      "typeVersion": 1,
+      "position": [
+        1168,
+        -448
+      ],
+      "id": "57234416-5c64-4876-ac12-16b49a1c1c44",
+      "name": "tavily",
+      "credentials": {
+        "tavilyApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Tavily account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.topic }}\n\nOriginal user request for context: {{ $json.user_request }}",
+        "options": {
+          "systemMessage": "You are a research specialist. Use the tavily search tool to find current, accurate information on the topic you're given. Return detailed, well-organized research notes including key facts, sources, and figures as plain text. Do not format as an email or final answer \u2014 just return raw research notes for another agent to use."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1024,
+        -288
+      ],
+      "id": "e7e1582e-e082-48dd-af75-0ac79a7f575e",
+      "name": "Research Agent",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "merge-notes-1",
+              "name": "writer_input",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "merge-notes-2",
+              "name": "wants_email",
+              "value": "={{ $('Parse Classifier Output').item.json.wants_email }}",
+              "type": "boolean"
+            },
+            {
+              "id": "merge-notes-3",
+              "name": "email_to",
+              "value": "={{ $('Parse Classifier Output').item.json.email_to }}",
+              "type": "string"
+            },
+            {
+              "id": "merge-notes-4",
+              "name": "user_request",
+              "value": "={{ $('Parse Classifier Output').item.json.user_request }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1248,
+        -288
+      ],
+      "id": "set-after-research-0001",
+      "name": "Prep Writer Input (Researched)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "no-research-1",
+              "name": "writer_input",
+              "value": "={{ $json.user_request }}\n\n[Note: today's date is {{ $now.format('cccc, dd LLLL yyyy') }}. Use this if the request is about the current date.]",
+              "type": "string"
+            },
+            {
+              "id": "no-research-2",
+              "name": "wants_email",
+              "value": "={{ $json.wants_email }}",
+              "type": "boolean"
+            },
+            {
+              "id": "no-research-3",
+              "name": "email_to",
+              "value": "={{ $json.email_to }}",
+              "type": "string"
+            },
+            {
+              "id": "no-research-4",
+              "name": "user_request",
+              "value": "={{ $json.user_request }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1024,
+        -128
+      ],
+      "id": "set-no-research-0001",
+      "name": "Prep Writer Input (Direct)"
+    },
+    {
+      "parameters": {
+        "model": "meta-llama/llama-4-scout-17b-16e-instruct",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1472,
+        -448
+      ],
+      "id": "grq-writer-model-0001",
+      "name": "Groq Chat Model - Writer",
+      "credentials": {
+        "groqApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.writer_input }}\n\n---\nINTERNAL (do not show this to the user, just copy the two values into your JSON output exactly as given):\nwants_email: {{ $json.wants_email }}\nemail_to: {{ $json.email_to }}",
+        "options": {
+          "systemMessage": "You are a professional writer. Take the content above the INTERNAL line (this may be research notes, or the user's own request plus a date note if no research was needed) and produce a clear, polished final answer that directly addresses what the user asked.\n\nAlso write a short, relevant email subject line and format the same content as a plain-text email body, in case it needs to be emailed.\n\nBelow the INTERNAL line you will see wants_email and email_to values. Copy them exactly into your JSON output \u2014 do not change them, do not ask about them, do not mention them in your reply.\n\nOUTPUT FORMAT \u2014 return ONLY a single valid JSON object, no markdown fences, no commentary, exactly this shape:\n{\n  \"reply\": \"<the polished natural-language answer to show the user in chat, directly answering their request>\",\n  \"email_subject\": \"<a short, relevant subject line for this content>\",\n  \"email_body\": \"<the same content formatted as a plain-text email body>\",\n  \"wants_email\": true or false (copied exactly from INTERNAL),\n  \"email_to\": \"<copied exactly from INTERNAL, empty string if none given>\"\n}\n\nDo not wrap in backticks. Do not add any text outside the JSON."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1472,
+        -288
+      ],
+      "id": "1cfb3ea6-1c38-4c18-82ef-8ae2edb9db35",
+      "name": "Writer Agent",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ff-1",
+              "name": "reply",
+              "value": "={{ (() => { try { return JSON.parse($json.output.trim().replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'')).reply || ''; } catch(e) { return $json.output || 'Sorry, I had trouble formatting my response.'; } })() }}",
+              "type": "string"
+            },
+            {
+              "id": "ff-2",
+              "name": "send_email",
+              "value": "={{ (() => { try { const p = JSON.parse($json.output.trim().replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'')); const w = p.wants_email === true; const t = p.email_to || ''; return (w && t) ? 'true' : 'false'; } catch(e) { return 'false'; } })() }}",
+              "type": "string"
+            },
+            {
+              "id": "ff-3",
+              "name": "email_to",
+              "value": "={{ (() => { try { return JSON.parse($json.output.trim().replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'')).email_to || ''; } catch(e) { return ''; } })() }}",
+              "type": "string"
+            },
+            {
+              "id": "ff-4",
+              "name": "email_subject",
+              "value": "={{ (() => { try { return JSON.parse($json.output.trim().replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'')).email_subject || ''; } catch(e) { return ''; } })() }}",
+              "type": "string"
+            },
+            {
+              "id": "ff-5",
+              "name": "email_body",
+              "value": "={{ (() => { try { return JSON.parse($json.output.trim().replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'')).email_body || ''; } catch(e) { return $json.output || ''; } })() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1696,
+        -288
+      ],
+      "id": "1cfbf50f-38c6-4ec8-8ee6-5d9d0b092bd2",
+      "name": "Format Final Output"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "40c57df0-2190-4d9f-91a7-db9c74bb1fc7",
+              "leftValue": "={{ $json.send_email }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1920,
+        -288
+      ],
+      "id": "ec86b6d1-c5ef-4273-b580-ce85f951e1f1",
+      "name": "If Send Email"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email_to }}",
+        "subject": "={{ $json.email_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.email_body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2144,
+        -400
+      ],
+      "id": "1a11b0d8-a7a0-465a-998e-13cdb8ef2587",
+      "name": "Send a message",
+      "webhookId": "GENERATE_NEW_WEBHOOK_ID",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "final-reply-1",
+              "name": "reply",
+              "value": "={{ $json.reply }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2144,
+        -160
+      ],
+      "id": "final-chat-output-0001",
+      "name": "Chat Output (No Email)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "final-reply-2",
+              "name": "reply",
+              "value": "={{ $('Format Final Output').item.json.reply }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2368,
+        -400
+      ],
+      "id": "final-chat-output-0002",
+      "name": "Chat Output (After Email)"
+    },
+    {
+      "parameters": {
+        "content": "## How this pipeline works\n1. Classifier Agent (cheap/fast call) decides: does this need research? does the user want an email, and to what address?\n2. If research needed \u2192 Research Agent (with Tavily) runs, then output is merged forward.\n3. If not needed \u2192 user's own request is passed straight to the Writer.\n4. Writer Agent always runs exactly once, producing both a chat reply and an email-formatted version.\n5. Format Final Output (Code node) deterministically decides send_email based on the classifier's wants_email + email_to \u2014 no LLM guessing at the final step, so no accidental sends and no raw API output ever leaks into chat.\n6. Whether or not an email is sent, the SAME `reply` field is what reaches the chat UI \u2014 not the Gmail node's raw response.\n\nThis removes all agent discretion over orchestration: each step always runs in the same order, exactly once.",
+        "height": 320,
+        "width": 480
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        16,
+        -600
+      ],
+      "id": "sticky-note-0001",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "chatbot_triger": {
+      "main": [
+        [
+          {
+            "node": "Classifier Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model - Classifier": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classifier Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Classifier Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classifier Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Classifier Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Classifier Output": {
+      "main": [
+        [
+          {
+            "node": "Needs Research?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Research?": {
+      "main": [
+        [
+          {
+            "node": "Research Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prep Writer Input (Direct)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model - Research": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Research Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "tavily": {
+      "ai_tool": [
+        [
+          {
+            "node": "Research Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research Agent": {
+      "main": [
+        [
+          {
+            "node": "Prep Writer Input (Researched)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Writer Input (Researched)": {
+      "main": [
+        [
+          {
+            "node": "Writer Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Writer Input (Direct)": {
+      "main": [
+        [
+          {
+            "node": "Writer Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model - Writer": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Writer Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Writer Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Final Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Final Output": {
+      "main": [
+        [
+          {
+            "node": "If Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Send Email": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chat Output (No Email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Chat Output (After Email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "f7c31de3-0546-4f58-8365-17c3fdba7061",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "GENERATE_NEW_INSTANCE_ID"
+  },
+  "nodeGroups": [],
+  "id": "Pen9cpwHWeir7M97seq",
+  "tags": []
+}

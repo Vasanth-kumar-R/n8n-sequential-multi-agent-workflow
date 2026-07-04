@@ -56,7 +56,7 @@ This workflow went through several iterations before landing here. A few things 
 
 ## Author
 
-Built by [Your Name] — [LinkedIn profile link] — as a hands-on exploration of reliable multi-agent orchestration patterns in n8n.
+Built by **Vasanth Kumar R** — [LinkedIn](https://www.linkedin.com/in/vasanth-kumar-r-03427a318/) — as a hands-on exploration of reliable multi-agent orchestration patterns in n8n.
 
 ## License
 

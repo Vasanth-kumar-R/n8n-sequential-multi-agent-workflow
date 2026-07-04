@@ -1,0 +1,18 @@
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Editor/IDE
+.vscode/
+.idea/
+
+# Environment / secrets — never commit real credentials
+.env
+.env.local
+*.key
+*.pem
+
+# n8n exports that may contain real (unsanitized) credentials
+*_unsanitized.json
+*_local.json
+credentials.json
